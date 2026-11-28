@@ -62,6 +62,27 @@ that it exists and won't ship a tag without it).
 
 **Added**
 
+- Validation rules reach the contract (engine ADR 0027, amended
+  2026-11-28). With rok-data's new `openapi` feature,
+  `rok_data::openapi::ValidationRules`, a `utoipa::Modify`, writes every
+  `#[derive(Input)]` struct's rules into the API document: `minLength`/
+  `maxLength`, `minimum`/`maximum`, `format`, `enum` and `pattern`, each
+  keyword's server message under `x-rok-messages`, and the `trim` and
+  `lowercase` transforms under `x-rok-transforms`. It covers bodies and
+  query-parameter structs, generated or hand-written; `iban`,
+  `credit_card`, `jwt`, `coordinates`, custom and database rules stay on
+  the server. The generated `GeneratedApiDoc` registers it and the data
+  layer's hints name the feature; a hand-written `ApiDoc` adds
+  `modifiers(&ValidationRules)`. The generator no longer writes its own
+  `#[schema(format, pattern, min_length, max_length)]` copy, so a
+  generated body gains its `maxLength` and `range` bounds. Regenerate, and
+  add `"openapi"` to `rok-data`'s features.
+- The TypeScript Client emits each rule with the server's message, after
+  its transforms (`z.string().trim().toLowerCase().min(8, "…")`), and a
+  query's parameters as a zod schema (`UsersListQuerySchema`, its type
+  inferred) with the same rules. Request bodies are still sent unchecked;
+  the Dart and Rust Clients are unchanged.
+
 - Docs: [What typed queries support](crates/rok-data-sqlc/docs/guide/typed-queries.md),
   one table of every SQL form query typing understands (computed columns,
   functions, CTEs, subqueries, set-returning functions, parameters,

@@ -24,6 +24,9 @@ pub struct DbMod<'a> {
     /// (`regex`, `mobile`, `postalCode`), which needs rok-data's `regex`
     /// feature.
     pub uses_regex: bool,
+    /// Whether the API writes an `OpenAPI` document (`api.openapi` on an HTTP
+    /// framework), whose inputs' rules need rok-data's `openapi` feature.
+    pub writes_api_doc: bool,
     /// The API's framework (`api.framework`), whose Swagger UI integration
     /// the hints name.
     pub framework: crate::ApiFramework,
@@ -41,6 +44,7 @@ pub fn render_db_mod(tables: &[Table], db_mod: &DbMod<'_>) -> String {
         derives,
         extractors,
         uses_regex,
+        writes_api_doc,
         framework,
     } = *db_mod;
     let mut types: Vec<String> = tables
@@ -63,7 +67,12 @@ pub fn render_db_mod(tables: &[Table], db_mod: &DbMod<'_>) -> String {
         .filter_map(|column| Some((column.id_generation?, column.base_type())))
         .collect();
     output.push_str(&dependency_hints(
-        &types, &ids, derives, extractors, uses_regex,
+        &types,
+        &ids,
+        derives,
+        extractors,
+        uses_regex,
+        writes_api_doc,
     ));
     if has_pool {
         output.push_str(
@@ -214,7 +223,8 @@ pub enum UpdateOutcome<T> {
 
 /// The `Cargo.toml` lines the generated code needs. With `serde`, the crates
 /// whose types appear in serialized items need their `serde` feature.
-/// With `uses_regex`, rok-data's `regex` feature; with `extractors`,
+/// With `uses_regex`, rok-data's `regex` feature; with `writes_api_doc`, its
+/// `openapi` feature; with `extractors`,
 /// `serde_json` (to read serde's errors) and each framework, and for axum
 /// `serde_path_to_error`, whose error wraps serde's inside axum's rejection.
 fn dependency_hints(
@@ -223,6 +233,7 @@ fn dependency_hints(
     derives: DeriveOptions,
     extractors: &[Extractor],
     uses_regex: bool,
+    writes_api_doc: bool,
 ) -> String {
     let serde = derives.serde;
     let json_bodies = !extractors.is_empty();
@@ -277,6 +288,7 @@ fn dependency_hints(
         (uses_serde_json, "json"),
         (uses_ipnetwork, "ipnetwork"),
         (uses_mac_address, "mac_address"),
+        (writes_api_doc, "openapi"),
         (uses_regex, "regex"),
     ]
     .into_iter()
@@ -390,6 +402,7 @@ mod tests {
                 },
                 extractors: &[],
                 uses_regex: false,
+                writes_api_doc: false,
                 framework: crate::ApiFramework::ActixWeb,
             },
         )
@@ -449,6 +462,7 @@ mod tests {
                     },
                     extractors: &[],
                     uses_regex,
+                    writes_api_doc: false,
                     framework: crate::ApiFramework::ActixWeb,
                 },
             )

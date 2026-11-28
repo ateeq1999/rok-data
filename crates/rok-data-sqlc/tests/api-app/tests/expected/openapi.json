@@ -612,10 +612,16 @@
           "priority": {
             "description": "The `priority` column.",
             "format": "int32",
+            "maximum": 9,
+            "minimum": 0,
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "maximum": "priority must be between 0 and 9",
+              "minimum": "priority must be between 0 and 9"
+            }
           },
           "slug": {
             "description": "The `slug` column.",
@@ -623,7 +629,13 @@
           },
           "title": {
             "description": "The `title` column.",
-            "type": "string"
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string",
+            "x-rok-messages": {
+              "maxLength": "title must be between 1 and 80 characters",
+              "minLength": "title must be between 1 and 80 characters"
+            }
           }
         },
         "required": [
@@ -642,7 +654,11 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "maxLength": "bio must be at most 10 characters",
+              "minLength": "bio must be at least 3 characters"
+            }
           },
           "card": {
             "description": "The `card` column.\n\nRules: `creditCard`.",
@@ -653,10 +669,14 @@
           },
           "color": {
             "description": "The `color` column.\n\nRules: `hexCode`.",
+            "pattern": "^#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "color must be a hex color code"
+            }
           },
           "contact": {
             "description": "The `contact` column.\n\nTransforms: `normalizeEmail`.",
@@ -667,36 +687,64 @@
           },
           "country": {
             "description": "The `country` column.\n\nRules: `in(SA, AE, EG)`.",
+            "enum": [
+              "SA",
+              "AE",
+              "EG",
+              null
+            ],
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "enum": "country must be one of SA, AE, EG"
+            }
           },
           "email": {
             "description": "The `email` column.\n\nTransforms: `trim`, `toLowerCase`.\nRules: `email`.",
             "format": "email",
-            "type": "string"
+            "type": "string",
+            "x-rok-messages": {
+              "format": "email must be an email address"
+            },
+            "x-rok-transforms": [
+              "trim",
+              "lowercase"
+            ]
           },
           "file_name": {
             "description": "The `file_name` column.\n\nRules: `endsWith(.pdf)`.",
+            "pattern": "\\.pdf$",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "file_name must end with .pdf"
+            }
           },
           "first_name": {
             "description": "The `first_name` column.\n\nRules: `alpha(allowSpaces)`.",
+            "pattern": "^[A-Za-z\\s]+$",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "first_name must contain only letters and spaces"
+            }
           },
           "handle": {
             "description": "The `handle` column.\n\nRules: `alphaNumeric(allowDashes)`.",
+            "pattern": "^[A-Za-z0-9-]+$",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "handle must contain only letters, digits and dashes"
+            }
           },
           "iban": {
             "description": "The `iban` column.\n\nRules: `iban`.",
@@ -711,7 +759,10 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "format": "ip must be an IPv4 address"
+            }
           },
           "location": {
             "description": "The `location` column.\n\nRules: `coordinates`.",
@@ -734,14 +785,22 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "maxLength": "pin must be exactly 4 characters",
+              "minLength": "pin must be exactly 4 characters"
+            }
           },
           "plain": {
             "description": "The `plain` column.\n\nRules: `ascii`.",
+            "pattern": "^[\\x00-\\x7F]+$",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "plain must contain only ASCII characters"
+            }
           },
           "ref_ulid": {
             "description": "The `ref_ulid` column.\n\nRules: `ulid`.",
@@ -756,7 +815,10 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "format": "ref_uuid must be a UUID"
+            }
           },
           "shout": {
             "description": "The `shout` column.\n\nTransforms: `toUpperCase`.",
@@ -767,10 +829,14 @@
           },
           "sku": {
             "description": "The `sku` column.\n\nRules: `startsWith(SKU-)`.",
+            "pattern": "^SKU-",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "sku must start with SKU-"
+            }
           },
           "slug": {
             "description": "The `slug` column.\n\nRules: `regex(^[a-z0-9-]+$)`.",
@@ -778,7 +844,10 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "slug must match the expected format"
+            }
           },
           "token": {
             "description": "The `token` column.\n\nRules: `jwt`.",
@@ -6696,10 +6765,16 @@
             "default": null,
             "description": "The new value of the `priority` column.",
             "format": "int32",
+            "maximum": 9,
+            "minimum": 0,
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "maximum": "priority must be between 0 and 9",
+              "minimum": "priority must be between 0 and 9"
+            }
           },
           "slug": {
             "default": null,
@@ -6712,10 +6787,16 @@
           "title": {
             "default": null,
             "description": "The new value of the `title` column.",
+            "maxLength": 80,
+            "minLength": 1,
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "maxLength": "title must be between 1 and 80 characters",
+              "minLength": "title must be between 1 and 80 characters"
+            }
           }
         },
         "type": "object"
@@ -6731,7 +6812,11 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "maxLength": "bio must be at most 10 characters",
+              "minLength": "bio must be at least 3 characters"
+            }
           },
           "card": {
             "default": null,
@@ -6744,10 +6829,14 @@
           "color": {
             "default": null,
             "description": "The new value of the `color` column.\n\nRules: `hexCode`.",
+            "pattern": "^#([0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "color must be a hex color code"
+            }
           },
           "contact": {
             "default": null,
@@ -6760,10 +6849,19 @@
           "country": {
             "default": null,
             "description": "The new value of the `country` column.\n\nRules: `in(SA, AE, EG)`.",
+            "enum": [
+              "SA",
+              "AE",
+              "EG",
+              null
+            ],
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "enum": "country must be one of SA, AE, EG"
+            }
           },
           "email": {
             "default": null,
@@ -6772,31 +6870,50 @@
             "type": [
               "string",
               "null"
+            ],
+            "x-rok-messages": {
+              "format": "email must be an email address"
+            },
+            "x-rok-transforms": [
+              "trim",
+              "lowercase"
             ]
           },
           "file_name": {
             "default": null,
             "description": "The new value of the `file_name` column.\n\nRules: `endsWith(.pdf)`.",
+            "pattern": "\\.pdf$",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "file_name must end with .pdf"
+            }
           },
           "first_name": {
             "default": null,
             "description": "The new value of the `first_name` column.\n\nRules: `alpha(allowSpaces)`.",
+            "pattern": "^[A-Za-z\\s]+$",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "first_name must contain only letters and spaces"
+            }
           },
           "handle": {
             "default": null,
             "description": "The new value of the `handle` column.\n\nRules: `alphaNumeric(allowDashes)`.",
+            "pattern": "^[A-Za-z0-9-]+$",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "handle must contain only letters, digits and dashes"
+            }
           },
           "iban": {
             "default": null,
@@ -6813,7 +6930,10 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "format": "ip must be an IPv4 address"
+            }
           },
           "location": {
             "default": null,
@@ -6839,15 +6959,23 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "maxLength": "pin must be exactly 4 characters",
+              "minLength": "pin must be exactly 4 characters"
+            }
           },
           "plain": {
             "default": null,
             "description": "The new value of the `plain` column.\n\nRules: `ascii`.",
+            "pattern": "^[\\x00-\\x7F]+$",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "plain must contain only ASCII characters"
+            }
           },
           "ref_ulid": {
             "default": null,
@@ -6864,7 +6992,10 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "format": "ref_uuid must be a UUID"
+            }
           },
           "shout": {
             "default": null,
@@ -6877,10 +7008,14 @@
           "sku": {
             "default": null,
             "description": "The new value of the `sku` column.\n\nRules: `startsWith(SKU-)`.",
+            "pattern": "^SKU-",
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "sku must start with SKU-"
+            }
           },
           "slug": {
             "default": null,
@@ -6889,7 +7024,10 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "x-rok-messages": {
+              "pattern": "slug must match the expected format"
+            }
           },
           "token": {
             "default": null,

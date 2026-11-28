@@ -1,9 +1,9 @@
 //! String rules (`[api.rules]`) on the create and update bodies: a field's
-//! doc lines, the OpenAPI keywords utoipa can carry, and its
-//! `#[rok(transform(…), validate(…))]` for `rok_data::Input`: the
-//! runtime's catalogue rules, each answering its VineJS code.
+//! doc lines and its `#[rok(transform(…), validate(…))]` for
+//! `rok_data::Input`: the runtime's catalogue rules, each answering its
+//! VineJS code. The OpenAPI document learns of them from the input itself
+//! (`rok_data::openapi::ValidationRules`, engine ADR 0027).
 
-use super::layout::push_field_attr;
 use crate::api_rules::{Extras, Rule};
 use crate::generator::rok_attr::Item;
 use crate::generator::sql::str_literal;
@@ -47,65 +47,6 @@ pub fn push_doc_lines(output: &mut String, rules: &[Rule]) {
             }
         }
         push_doc(output, 4, &[&line]);
-    }
-}
-
-/// `#[schema(...)]` with the OpenAPI keywords utoipa can carry: a format
-/// (`email`, `ipv4`, `ipv6`, `uuid`; not `uri` for `url`, which
-/// takes a value without a scheme), a `pattern`, and lengths.
-/// The first of each keyword wins.
-pub fn push_schema(output: &mut String, openapi: bool, rules: &[Rule]) {
-    if !openapi {
-        return;
-    }
-    let mut format: Option<&str> = None;
-    let mut pattern: Option<String> = None;
-    let (mut min, mut max): (Option<u32>, Option<u32>) = (None, None);
-    for rule in rules {
-        match rule {
-            Rule::Email => {
-                format.get_or_insert("email");
-            }
-            Rule::IpAddress(Some(4)) => {
-                format.get_or_insert("ipv4");
-            }
-            Rule::IpAddress(Some(_)) => {
-                format.get_or_insert("ipv6");
-            }
-            Rule::Uuid(_) => {
-                format.get_or_insert("uuid");
-            }
-            Rule::Regex(regex) => {
-                pattern.get_or_insert_with(|| regex.clone());
-            }
-            Rule::MinLength(count) => {
-                min.get_or_insert(*count);
-            }
-            Rule::MaxLength(count) => {
-                max.get_or_insert(*count);
-            }
-            Rule::FixedLength(count) => {
-                min.get_or_insert(*count);
-                max.get_or_insert(*count);
-            }
-            _ => {}
-        }
-    }
-    let mut args = Vec::new();
-    if let Some(format) = format {
-        args.push(format!("format = \"{format}\""));
-    }
-    if let Some(pattern) = pattern {
-        args.push(format!("pattern = {}", str_literal(&pattern)));
-    }
-    if let Some(min) = min {
-        args.push(format!("min_length = {min}"));
-    }
-    if let Some(max) = max {
-        args.push(format!("max_length = {max}"));
-    }
-    if !args.is_empty() {
-        push_field_attr(output, "schema", &args);
     }
 }
 

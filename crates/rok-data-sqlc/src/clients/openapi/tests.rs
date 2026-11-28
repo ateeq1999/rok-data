@@ -156,10 +156,10 @@ fn the_monorepo_api_document_reads_whole() {
     ));
     assert_eq!(
         document.schemas.get("Role"),
-        Some(&Schema::StringEnum(vec![
-            "user".to_owned(),
-            "admin".to_owned()
-        ]))
+        Some(&Schema::StringEnum(
+            vec!["user".to_owned(), "admin".to_owned()],
+            Box::default()
+        ))
     );
 }
 
@@ -358,6 +358,55 @@ fn a_nullable_reference_takes_its_branch_description() -> Result<()> {
     assert_eq!(description("status"), Some("Where the payout is."));
     assert_eq!(description("kind"), Some("The payout's own kind."));
     assert_eq!(description("amount"), Some("The amount, in cents."));
+    Ok(())
+}
+
+/// The server's messages and transforms travel as `x-rok-messages` and
+/// `x-rok-transforms` (engine ADR 0027): the reader keeps both, on a
+/// string and on a string enum.
+#[test]
+fn the_servers_messages_and_transforms_are_read() -> Result<()> {
+    let components = json!({"schemas": {"SignUp": {
+        "type": "object",
+        "properties": {
+            "email": {
+                "type": "string", "format": "email",
+                "x-rok-messages": {"format": "email must be an email address"},
+                "x-rok-transforms": ["trim", "lowercase"],
+            },
+            "country": {
+                "type": "string", "enum": ["SA"],
+                "x-rok-messages": {"enum": "country must be one of SA"},
+            },
+        },
+    }}});
+    let document = Document::parse(&document(json!({}), components))?;
+    let Some(Schema::Object { properties, .. }) = document.schemas.get("SignUp") else {
+        panic!("not an object");
+    };
+    let schema = |name: &str| {
+        &properties
+            .iter()
+            .find(|p| p.name == name)
+            .expect(name)
+            .schema
+    };
+    let Schema::String(email) = schema("email") else {
+        panic!("not a string");
+    };
+    assert_eq!(
+        email.messages.get("format").map(String::as_str),
+        Some("email must be an email address")
+    );
+    assert_eq!(email.transforms, ["trim", "lowercase"]);
+    let Schema::StringEnum(values, country) = schema("country") else {
+        panic!("not an enum");
+    };
+    assert_eq!(values, &["SA"]);
+    assert_eq!(
+        country.messages.get("enum").map(String::as_str),
+        Some("country must be one of SA")
+    );
     Ok(())
 }
 

@@ -372,7 +372,7 @@ pub(crate) fn template(message: Option<&syn::LitStr>) -> TokenStream2 {
 }
 
 /// A rule's arguments as `(name, Value)` pairs, for messages and reports.
-fn rule_params(rule: &Rule, krate: &TokenStream2) -> Vec<TokenStream2> {
+pub(crate) fn rule_params(rule: &Rule, krate: &TokenStream2) -> Vec<TokenStream2> {
     let bound = |name: &str, e: &Option<syn::Expr>, cast: TokenStream2| {
         e.as_ref()
             .map(|e| quote!((#name, #krate::Value::from((#e) as #cast))))
@@ -460,7 +460,7 @@ fn bound(e: &Option<syn::Expr>, cast: TokenStream2) -> TokenStream2 {
 }
 
 /// A `range` bound as an `Option<Bound>` expression.
-fn range_bound(bound: &Option<(syn::Expr, bool)>, v: &TokenStream2) -> TokenStream2 {
+pub(crate) fn range_bound(bound: &Option<(syn::Expr, bool)>, v: &TokenStream2) -> TokenStream2 {
     match bound {
         Some((e, false)) => quote!(::core::option::Option::Some(#v::Bound::inclusive((#e) as f64))),
         Some((e, true)) => quote!(::core::option::Option::Some(#v::Bound::exclusive((#e) as f64))),

@@ -1,12 +1,17 @@
 //! `GeneratedApiDoc` in `generated.rs` (engine ADR 0016): the OpenAPI document of
 //! every generated path, a tag per feature, the schemas utoipa can't
-//! collect from the paths, and the `BearerAuth` addon defining
-//! `bearer_auth`. The scaffolded `src/openapi.rs` merges it into the user's
-//! `ApiDoc`.
+//! collect from the paths, the `BearerAuth` addon defining `bearer_auth`,
+//! and rok-data's `ValidationRules`, which writes the inputs' rules into
+//! the document (engine ADR 0027). The scaffolded `src/openapi.rs` merges
+//! it into the user's `ApiDoc`.
 
 use super::feature::{Endpoint, Feature};
 use super::paths::{handler_names, param_enums};
 use super::schemas::{HEALTH_ROUTES, HEALTH_TAG};
+
+/// The import of rok-data's modifier, which goes before `sqlx`'s, as rustfmt
+/// sorts it.
+pub const RULES_USE: &str = "use rok_data::openapi::ValidationRules;\n";
 
 /// The imports `generated.rs` needs for the addon.
 pub const USES: &str = "use utoipa::openapi::Components;
@@ -69,15 +74,15 @@ pub fn render(features: &[Feature<'_>]) -> String {
     format!(
         "
 /// The `OpenAPI` document of every generated path and schema, with the
-/// `bearer_auth` security scheme. `crate::openapi::document` merges it into
-/// the hand-written `ApiDoc`.
+/// `bearer_auth` security scheme and the inputs' validation rules.
+/// `crate::openapi::document` merges it into the hand-written `ApiDoc`.
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(
 {}    ),
     components(schemas(
 {}    )),
-    modifiers(&BearerAuth),
+    modifiers(&BearerAuth, &ValidationRules),
     tags(
 {}    ),
 )]

@@ -119,9 +119,12 @@ fn types_follow_the_schemas() {
             .unwrap_or_else(|| panic!("no {name}"))
     };
     assert!(declared("RoleSchema") < declared("AccountResponseSchema"));
-    // Query types stay plain types.
-    assert!(types.contains("export type UsersListQuery = {\n"));
-    assert!(types.contains("  sort?: UserSort\n"));
+    // A query is a zod schema too, its type inferred.
+    assert!(types.contains(
+        "/** The query of `GET /api/v1/users`. */\nexport const UsersListQuerySchema = z.object({\n"
+    ));
+    assert!(types.contains("  sort: UserSortSchema.optional(),\n"));
+    assert!(types.contains("export type UsersListQuery = z.infer<typeof UsersListQuerySchema>\n"));
     // The index re-exports the schemas as values.
     assert!(file(&files, "src/index.ts").contains("export * from \"./types\"\n"));
 }
@@ -363,6 +366,92 @@ fn the_servers_rules_become_zod_rules() {
     }
 }
 
+/// Each rule carries the server's message (`x-rok-messages`), after the
+/// server's transforms (`x-rok-transforms`): a format after transforms is a
+/// `.check`, an enum after them a `.pipe`, so each checks the value the
+/// server checks.
+#[test]
+fn rules_carry_the_servers_messages_after_its_transforms() {
+    let length = "password must be 8 to 128 characters";
+    let document = things(
+        json!({
+            "password": {
+                "type": "string", "minLength": 8, "maxLength": 128,
+                "x-rok-messages": {"minLength": length, "maxLength": length},
+            },
+            "email": {
+                "type": "string", "format": "email",
+                "x-rok-messages": {"format": "email must be an email address"},
+                "x-rok-transforms": ["trim", "lowercase"],
+            },
+            "handle": {
+                "type": "string", "pattern": "^@", "minLength": 2,
+                "x-rok-messages": {"pattern": "handle must start with @"},
+                "x-rok-transforms": ["trim"],
+            },
+            "age": {
+                "type": "integer", "minimum": 13, "exclusiveMaximum": 120,
+                "x-rok-messages": {"minimum": "too young", "exclusiveMaximum": "too old"},
+            },
+            "country": {
+                "type": "string", "enum": ["SA", "AE"],
+                "x-rok-messages": {"enum": "country must be one of SA, AE"},
+            },
+            "code": {
+                "type": "string", "enum": ["x"],
+                "x-rok-transforms": ["lowercase"],
+            },
+            "host": {
+                "type": "string", "format": "ipv4",
+                "x-rok-messages": {"format": "host must be an IPv4 address"},
+            },
+        }),
+        &[
+            "password", "email", "handle", "age", "country", "code", "host",
+        ],
+    );
+    let files = emitted(&document);
+    let types = file(&files, "src/types.ts");
+    for line in [
+        "  password: z.string().min(8, \"password must be 8 to 128 characters\").max(128, \"password must be 8 to 128 characters\"),\n",
+        "  email: z.string().trim().toLowerCase().check(z.email(\"email must be an email address\")),\n",
+        "  handle: z.string().trim().min(2).regex(new RegExp(\"^@\"), \"handle must start with @\"),\n",
+        "  age: z.int().gte(13, \"too young\").lt(120, \"too old\"),\n",
+        "  country: z.enum([\"SA\", \"AE\"], \"country must be one of SA, AE\"),\n",
+        "  code: z.string().toLowerCase().pipe(z.enum([\"x\"])),\n",
+        "  host: z.ipv4(\"host must be an IPv4 address\"),\n",
+    ] {
+        assert!(types.contains(line), "{line}in {types}");
+    }
+}
+
+/// A query's parameters take the server's rules as a body's properties do.
+#[test]
+fn a_querys_parameters_carry_the_servers_rules() {
+    let json = json!({
+        "openapi": "3.1.0", "info": {},
+        "paths": {"/search": {"get": {
+            "operationId": "search", "tags": ["things"],
+            "parameters": [{
+                "name": "q", "in": "query", "required": true,
+                "schema": {
+                    "type": "string", "minLength": 2,
+                    "x-rok-messages": {"minLength": "length must be at least 2"},
+                    "x-rok-transforms": ["trim"],
+                },
+            }],
+            "responses": {"204": {"description": "Done."}},
+        }}},
+    });
+    let document = Document::parse(&json.to_string()).unwrap_or_else(|err| panic!("{err}"));
+    let files = emitted(&document);
+    let types = file(&files, "src/types.ts");
+    assert!(
+        types.contains("  q: z.string().trim().min(2, \"length must be at least 2\"),\n"),
+        "{types}"
+    );
+}
+
 /// A schema that refers to itself reads the reference in a getter, so the
 /// recursive type still infers; so does one declared later in a cycle.
 #[test]
@@ -492,7 +581,7 @@ fn a_browser_route_is_a_url_builder() {
     );
     let types = file(&files, "src/types.ts");
     assert!(
-        types.contains("export type AuthOidcCallbackQuery = {"),
+        types.contains("export type AuthOidcCallbackQuery = z.infer<"),
         "{types}"
     );
     let runtime = file(&files, "src/runtime.ts");
