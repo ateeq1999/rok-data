@@ -115,7 +115,7 @@ impl<'d> Types<'d> {
             } if !properties.is_empty() => {
                 self.define_struct(&rust, &fallback, properties, additional.as_deref(), &[]);
             }
-            Schema::StringEnum(values) if !values.is_empty() => {
+            Schema::StringEnum(values, _) if !values.is_empty() => {
                 self.define_enum(&rust, &fallback, values);
             }
             Schema::OneOf(variants) => {
@@ -152,8 +152,8 @@ impl<'d> Types<'d> {
             Schema::Integer(rules) => integer(rules).to_owned(),
             Schema::Number(_) => "f64".to_owned(),
             Schema::String(_) => "String".to_owned(),
-            Schema::StringEnum(values) if values.is_empty() => "String".to_owned(),
-            Schema::StringEnum(values) => {
+            Schema::StringEnum(values, _) if values.is_empty() => "String".to_owned(),
+            Schema::StringEnum(values, _) => {
                 let name = self.fresh(hint);
                 self.define_enum(&name, &format!("The values of `{name}`."), values);
                 format!("{prefix}{name}")
@@ -523,7 +523,7 @@ fn variant_name(variant: &Schema, index: usize, names: &BTreeMap<String, String>
         Schema::Boolean => "Boolean".to_owned(),
         Schema::Integer(_) => "Integer".to_owned(),
         Schema::Number(_) => "Number".to_owned(),
-        Schema::String(_) | Schema::StringEnum(_) => "Text".to_owned(),
+        Schema::String(_) | Schema::StringEnum(..) => "Text".to_owned(),
         Schema::Array(_) => "List".to_owned(),
         Schema::Any => "Value".to_owned(),
         Schema::Object { properties, .. } => properties

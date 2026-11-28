@@ -28,6 +28,8 @@ pub mod migration;
 pub mod migration_file;
 mod model;
 pub mod notify;
+#[cfg(feature = "openapi")]
+pub mod openapi;
 mod page;
 mod query;
 mod raw;
@@ -93,4 +95,13 @@ pub mod __private {
     pub use sqlx::error::BoxDynError;
     pub use sqlx::postgres::{PgArgumentBuffer, PgRow, PgTypeInfo, PgValueRef};
     pub use sqlx::{Decode, Encode, Error as SqlxError, FromRow, Postgres, Row, Type};
+}
+
+/// Registers an input for the OpenAPI modifier; without the `openapi`
+/// feature, nothing to register.
+#[cfg(not(feature = "openapi"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __register_input {
+    ($($tokens:tt)*) => {};
 }

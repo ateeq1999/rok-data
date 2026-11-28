@@ -1,13 +1,14 @@
 //! `types.ts`: a zod schema and its type per component schema
 //! (`ThingSchema`, `type Thing = z.infer<typeof ThingSchema>`), checking
-//! the server's rules (`minLength`, `pattern`, `format`, …); and per
-//! operation with query parameters, its query type; with header
-//! parameters, its headers type (the fields its options add), as plain
-//! types.
+//! the server's rules (`minLength`, `pattern`, `format`, …) with their
+//! messages, after its transforms (`trim`, `toLowerCase`); per operation
+//! with query parameters, its query's schema and type, the same way; and
+//! with header parameters, its headers type (the fields its options add),
+//! as a plain type.
 
 use std::collections::HashSet;
 
-use super::super::openapi::{Body, Document, Method, Parameter, Response, Rules, Schema};
+use super::super::openapi::{Body, Document, Method, Parameter, Property, Response, Rules, Schema};
 use super::{Named, TypeNames, doc, header_field, property_key};
 
 /// The text of `types.ts` (after the header).
@@ -34,13 +35,35 @@ pub(super) fn file(document: &Document, operations: &[Named<'_>], names: &TypeNa
         if named.op.query_params.is_empty() {
             continue;
         }
-        out.push('\n');
+        // A zod schema as a body's is, so a form gets the server's rules on
+        // a query too; no call parses one on the way out.
+        let query = Schema::Object {
+            properties: named
+                .op
+                .query_params
+                .iter()
+                .map(|parameter| Property {
+                    name: parameter.name.clone(),
+                    schema: parameter.schema.clone(),
+                    required: parameter.required,
+                    description: parameter.description.clone(),
+                })
+                .collect(),
+            additional: None,
+        };
+        let zod = Zod {
+            names,
+            declared: None,
+            plain: false,
+        };
+        let type_name = named.query_type();
         out.push_str(&format!(
-            "/** The query of `{} {}`. */\nexport type {} = {}\n",
+            "\n/** The query of `{} {}`. */\nexport const {} = {}\nexport type {type_name} = z.infer<typeof {}>\n",
             named.op.method.upper(),
             named.op.path,
-            named.query_type(),
-            parameters(&named.op.query_params, names, property_key)
+            schema_const(&type_name),
+            zod.render(&query, ""),
+            schema_const(&type_name),
         ));
     }
     for named in operations {
@@ -209,11 +232,8 @@ impl Zod<'_> {
             Schema::Integer(rules) => format!("z.int(){}", bounds(rules)),
             Schema::Number(rules) => format!("z.number(){}", bounds(rules)),
             Schema::String(rules) => string(rules),
-            Schema::StringEnum(values) if values.is_empty() => "z.string()".to_owned(),
-            Schema::StringEnum(values) => {
-                let values: Vec<String> = values.iter().map(|value| literal(value)).collect();
-                format!("z.enum([{}])", values.join(", "))
-            }
+            Schema::StringEnum(values, rules) if values.is_empty() => string(rules),
+            Schema::StringEnum(values, rules) => string_enum(values, rules),
             Schema::Array(items) => format!("z.array({})", self.render(items, indent)),
             Schema::Object {
                 properties,
@@ -292,42 +312,99 @@ fn number(value: f64) -> String {
     format!("{value}")
 }
 
-/// The bounds of a number: `.gte(1).lt(10)`.
+/// The bounds of a number, each with the server's message: `.gte(1).lt(10)`.
 fn bounds(rules: &Rules) -> String {
     let mut out = String::new();
-    for (method, value) in [
-        ("gte", rules.minimum),
-        ("gt", rules.exclusive_minimum),
-        ("lte", rules.maximum),
-        ("lt", rules.exclusive_maximum),
+    for (method, keyword, value) in [
+        ("gte", "minimum", rules.minimum),
+        ("gt", "exclusiveMinimum", rules.exclusive_minimum),
+        ("lte", "maximum", rules.maximum),
+        ("lt", "exclusiveMaximum", rules.exclusive_maximum),
     ] {
         if let Some(value) = value {
-            out.push_str(&format!(".{method}({})", number(value)));
+            out.push_str(&format!(
+                ".{method}({}{})",
+                number(value),
+                message(rules, keyword)
+            ));
         }
     }
     out
 }
 
-/// A string's zod schema: its format's, then its length and pattern.
+/// `, "<message>"`: the server's message for `keyword`, as a zod rule's
+/// last argument; nothing when the contract gives none.
+fn message(rules: &Rules, keyword: &str) -> String {
+    rules
+        .messages
+        .get(keyword)
+        .map(|text| format!(", {}", literal(text)))
+        .unwrap_or_default()
+}
+
+/// The server's transforms as zod's: `.trim().toLowerCase()`.
+fn transforms(rules: &Rules) -> String {
+    rules
+        .transforms
+        .iter()
+        .filter_map(|name| match name.as_str() {
+            "trim" => Some(".trim()"),
+            "lowercase" => Some(".toLowerCase()"),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A string's zod schema: the server's transforms, then its format, its
+/// length and its pattern, each with the server's message. A format comes
+/// after the transforms as a `.check`, so it checks the transformed value.
 fn string(rules: &Rules) -> String {
-    let mut out = match rules.format.as_deref() {
-        Some("email") => "z.email()",
-        Some("uuid") => "z.uuid()",
-        Some("date-time") => "z.iso.datetime({ offset: true, local: true })",
-        Some("date") => "z.iso.date()",
-        _ => "z.string()",
-    }
-    .to_owned();
+    let format_message = rules
+        .messages
+        .get("format")
+        .map(|text| literal(text))
+        .unwrap_or_default();
+    let format = match rules.format.as_deref() {
+        Some(name @ ("email" | "uuid" | "ipv4" | "ipv6")) => {
+            Some(format!("z.{name}({format_message})"))
+        }
+        Some("date-time") => Some("z.iso.datetime({ offset: true, local: true })".to_owned()),
+        Some("date") => Some("z.iso.date()".to_owned()),
+        _ => None,
+    };
+    let transforms = transforms(rules);
+    let mut out = match format {
+        Some(format) if transforms.is_empty() => format,
+        Some(format) => format!("z.string(){transforms}.check({format})"),
+        None => format!("z.string(){transforms}"),
+    };
     if let Some(min) = rules.min_length {
-        out.push_str(&format!(".min({min})"));
+        out.push_str(&format!(".min({min}{})", message(rules, "minLength")));
     }
     if let Some(max) = rules.max_length {
-        out.push_str(&format!(".max({max})"));
+        out.push_str(&format!(".max({max}{})", message(rules, "maxLength")));
     }
     if let Some(pattern) = &rules.pattern {
-        out.push_str(&format!(".regex(new RegExp({}))", literal(pattern)));
+        out.push_str(&format!(
+            ".regex(new RegExp({}){})",
+            literal(pattern),
+            message(rules, "pattern")
+        ));
     }
     out
+}
+
+/// A string enum's zod schema, with the server's message; after its
+/// transforms, piped from the transformed string.
+fn string_enum(values: &[String], rules: &Rules) -> String {
+    let values: Vec<String> = values.iter().map(|value| literal(value)).collect();
+    let schema = format!("z.enum([{}]{})", values.join(", "), message(rules, "enum"));
+    let transforms = transforms(rules);
+    if transforms.is_empty() {
+        schema
+    } else {
+        format!("z.string(){transforms}.pipe({schema})")
+    }
 }
 
 /// An object type of `parameters`, each its `key`, optional unless
@@ -362,8 +439,8 @@ pub(super) fn render(schema: &Schema, names: &TypeNames, indent: &str) -> String
         Schema::Boolean => "boolean".to_owned(),
         Schema::Integer(_) | Schema::Number(_) => "number".to_owned(),
         Schema::String(_) => "string".to_owned(),
-        Schema::StringEnum(values) if values.is_empty() => "string".to_owned(),
-        Schema::StringEnum(values) => values
+        Schema::StringEnum(values, _) if values.is_empty() => "string".to_owned(),
+        Schema::StringEnum(values, _) => values
             .iter()
             .map(|value| format!("{value:?}"))
             .collect::<Vec<_>>()
@@ -433,5 +510,5 @@ fn is_simple(text: &str) -> bool {
 /// Whether `schema` renders as a union, which an intersection must wrap.
 fn is_union(schema: &Schema) -> bool {
     matches!(schema, Schema::OneOf(_) | Schema::Nullable(_))
-        || matches!(schema, Schema::StringEnum(values) if values.len() > 1)
+        || matches!(schema, Schema::StringEnum(values, _) if values.len() > 1)
 }

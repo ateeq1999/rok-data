@@ -240,9 +240,12 @@ pub fn generated(features: &[Feature<'_>], api: &ApiConfig) -> String {
 //! functions `app.rs` calls: [`register_services`] and [`configure_all`].
 
 use actix_web::web;
-use sqlx::PgPool;
 "
     );
+    if api.openapi {
+        output.push_str(super::api_doc::RULES_USE);
+    }
+    output.push_str("use sqlx::PgPool;\n");
     if api.openapi {
         output.push_str(super::api_doc::USES);
     }

@@ -47,6 +47,15 @@ pub trait Input: Sized + Send + Sync {
         super::Schema::object(Vec::new(), Vec::new())
     }
 
+    /// Every field's rules as the API document states them: the ones a
+    /// JSON Schema keyword can say, their messages, and the field's
+    /// transforms. `openapi::ValidationRules` (feature `openapi`) writes
+    /// them into the document.
+    #[doc(hidden)]
+    fn __field_rules() -> Vec<super::FieldRules> {
+        Vec::new()
+    }
+
     /// The input as JSON Schema (2020-12): field types, `required`, and
     /// the field rules a schema can say (`minLength`, `maximum`, `format`,
     /// …). Database rules and custom rules are left out.

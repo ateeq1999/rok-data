@@ -29,6 +29,7 @@ use std::fmt;
 
 pub mod catalogue;
 mod database;
+mod field_rules;
 mod input;
 mod messages;
 pub mod patterns;
@@ -38,6 +39,7 @@ pub mod schema;
 pub mod transform;
 
 pub use database::DatabaseRule;
+pub use field_rules::{FieldRule, FieldRules, Keyword};
 pub use input::{Input, Nested};
 pub use messages::{Messages, render};
 #[cfg(any(feature = "json", feature = "axum"))]
@@ -291,16 +293,23 @@ pub fn length<T: HasLength + ?Sized>(
     let Some(len) = value.length() else {
         return Ok(());
     };
+    if min.is_some_and(|min| len < min) || max.is_some_and(|max| len > max) {
+        Err(length_message(min, max))
+    } else {
+        Ok(())
+    }
+}
+
+/// The built-in message of a failed `length(min, max)` rule: `"length
+/// must be between 8 and 128"`, `"length must be at least 1"`.
+#[doc(hidden)]
+#[must_use]
+pub fn length_message(min: Option<usize>, max: Option<usize>) -> String {
     match (min, max) {
-        (Some(min), _) if len < min => Err(match max {
-            Some(max) => format!("length must be between {min} and {max}"),
-            None => format!("length must be at least {min}"),
-        }),
-        (_, Some(max)) if len > max => Err(match min {
-            Some(min) => format!("length must be between {min} and {max}"),
-            None => format!("length must be at most {max}"),
-        }),
-        _ => Ok(()),
+        (Some(min), Some(max)) => format!("length must be between {min} and {max}"),
+        (Some(min), None) => format!("length must be at least {min}"),
+        (None, Some(max)) => format!("length must be at most {max}"),
+        (None, None) => "length is out of range".to_owned(),
     }
 }
 
@@ -378,6 +387,14 @@ pub fn bounded<T: AsNumber + ?Sized>(
     if !below && !above {
         return Ok(());
     }
+    Err(range_message(min, max))
+}
+
+/// The built-in message of a failed `range(…)` rule: `"must be between 1
+/// and 5"`, `"must be greater than 0 and at most 1"`.
+#[doc(hidden)]
+#[must_use]
+pub fn range_message(min: Option<Bound>, max: Option<Bound>) -> String {
     let fmt = |x: f64| {
         if x.fract() == 0.0 {
             format!("{x:.0}")
@@ -409,7 +426,7 @@ pub fn bounded<T: AsNumber + ?Sized>(
                 .join(" and ")
         }
     };
-    Err(format!("must be {phrase}"))
+    format!("must be {phrase}")
 }
 
 /// `email` rule: a pragmatic syntax check (`local@domain.tld`, no

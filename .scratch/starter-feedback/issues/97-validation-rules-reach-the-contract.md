@@ -24,11 +24,11 @@ Spec: `docs/specs/starter-feedback.md` (Typed web data) · engine ADR 0027 (amen
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] A hand-written body's `#[rok(validate(…))]` rules, messages and transforms appear in the API document (test)
-- [ ] A generated create body's rules appear the same way, with no `#[schema(…)]` copy in the generated code, and its `range` becomes `minimum`/`maximum`
-- [ ] A query-parameter struct's rules appear on its parameters
-- [ ] Server-only rules don't appear as keywords
-- [ ] The TypeScript Client emits each rule with its message, and the transforms (emission tests)
-- [ ] Dart and Rust emission tests unchanged
+- [x] A hand-written body's `#[rok(validate(…))]` rules, messages and transforms appear in the API document (test)
+- [x] A generated create body's rules appear the same way, with no `#[schema(…)]` copy in the generated code, and its `range` becomes `minimum`/`maximum`
+- [x] A query-parameter struct's rules appear on its parameters
+- [x] Server-only rules don't appear as keywords
+- [x] The TypeScript Client emits each rule with its message, and the transforms (emission tests)
+- [x] Dart and Rust emission tests unchanged

@@ -236,9 +236,12 @@ pub fn generated(features: &[Feature<'_>], api: &ApiConfig) -> String {
 //! function `app.rs` calls: [`router`].
 
 use axum::Router;
-use sqlx::PgPool;
 "
     );
+    if api.openapi {
+        output.push_str(super::api_doc::RULES_USE);
+    }
+    output.push_str("use sqlx::PgPool;\n");
     if api.openapi {
         output.push_str(super::api_doc::USES);
     }

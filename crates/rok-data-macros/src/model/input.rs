@@ -6,6 +6,7 @@ use quote::quote;
 use syn::{DeriveInput, Path};
 
 use super::Field;
+use super::contract::{field_rules, schema_name};
 use super::expand::parse_fields;
 use super::rules::{
     custom_database_steps, database_rule_steps, field_checks, schema_steps, transform_steps,
@@ -61,6 +62,7 @@ fn tokens(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let record_context = with_context.then(|| quote!(, context));
     let rule_steps = database_rule_steps(&fields, &krate, with_context);
     let schema = schema_steps(&fields, &krate);
+    let published = field_rules(&fields, &krate);
     let custom = custom_database_steps(&fields, with_context);
     let record_database = validate_with_database.map(|path| {
         quote! {
@@ -106,6 +108,11 @@ fn tokens(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let generics = bounded(&input.generics);
     let (impl_generics, ty_generics, where_clause) = generics.split_for_impl();
     let mutable = (!steps.is_empty()).then(|| quote!(mut));
+    // A generic input has no one schema name to register under.
+    let register = input.generics.params.is_empty().then(|| {
+        let schema_name = schema_name(input);
+        quote!(#krate::__register_input!(#schema_name, <#name as #krate::Input>::__field_rules);)
+    });
     Ok(quote! {
         impl #impl_generics #krate::Input for #name #ty_generics #where_clause {
             type Context = #context_type;
@@ -133,9 +140,15 @@ fn tokens(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 #krate::validate::Schema::object(properties, required)
             }
 
+            fn __field_rules() -> ::std::vec::Vec<#krate::validate::FieldRules> {
+                ::std::vec![#(#published),*]
+            }
+
             #database_rules_fn
             #custom_fn
         }
+
+        #register
     })
 }
 

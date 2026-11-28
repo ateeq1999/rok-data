@@ -182,8 +182,8 @@ impl<'a> Models<'a> {
             Schema::Integer(_) => Ty::Int,
             Schema::Number(_) => Ty::Double,
             Schema::String(_) => Ty::String,
-            Schema::StringEnum(values) if values.is_empty() => Ty::String,
-            Schema::StringEnum(_) => match self.component_like(schema) {
+            Schema::StringEnum(values, _) if values.is_empty() => Ty::String,
+            Schema::StringEnum(..) => match self.component_like(schema) {
                 Some(dart) => Ty::Enum(dart),
                 None => {
                     let name = self.fresh(context, at)?;
@@ -386,7 +386,7 @@ impl<'a> Models<'a> {
 
     /// Declares the enum `name` of a string enum `schema`.
     fn enumeration(&mut self, name: &str, schema: &Schema, at: &str) -> Result<(), Error> {
-        let Schema::StringEnum(wire) = schema else {
+        let Schema::StringEnum(wire, _) = schema else {
             return Err(unsupported(at, "an enum of values that are not strings"));
         };
         let mut values: Vec<(String, String)> = Vec::new();
@@ -501,7 +501,7 @@ fn kind(schema: &Schema) -> Kind {
             additional: None,
         } if !properties.is_empty() => Kind::Class,
         Schema::AllOf(_) => Kind::Class,
-        Schema::StringEnum(values) if !values.is_empty() => Kind::Enum,
+        Schema::StringEnum(values, _) if !values.is_empty() => Kind::Enum,
         Schema::OneOf(variants) if variants.iter().filter(|v| **v != Schema::Null).count() > 1 => {
             Kind::Union
         }

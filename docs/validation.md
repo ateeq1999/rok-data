@@ -1,7 +1,7 @@
 ---
 title: Validating input
-description: "#[derive(Input)]: transforms, field rules, database rules, context, conditional rules, nesting, messages, the 422 body, JSON Schema, and what generated APIs do with it."
-updated: 2026-11-10
+description: "#[derive(Input)]: transforms, field rules, database rules, context, conditional rules, nesting, messages, the 422 body, JSON Schema, the OpenAPI document, and what generated APIs do with it."
+updated: 2026-11-28
 kind: guide
 source: crates/rok-data/tests/docs/validation.rs (compiled samples)
 ---
@@ -311,6 +311,45 @@ a schema can't say them.
 // JSON Schema 2020-12: types, `required`, and the rules a schema can say
 SignUp::json_schema()
 ```
+
+## In the OpenAPI document
+
+With rok-data's `openapi` feature, `rok_data::openapi::ValidationRules`
+(a `utoipa::Modify`) writes every input's field rules into the API
+document (engine ADR 0027): into the component schema of a body
+(`ToSchema`), and into the parameters of each operation that takes a
+query struct (`IntoParams`). A generated `GeneratedApiDoc` registers it;
+a hand-written `ApiDoc` names it among its `modifiers`, imported, since
+utoipa takes a bare name there.
+
+<!-- source: crates/rok-data/tests/openapi.rs -->
+```rust
+#[derive(OpenApi)]
+#[openapi(
+    paths(search, other),
+    components(schemas(SignUp, LoginBody)),
+    modifiers(&ValidationRules)
+)]
+struct ApiDoc;
+```
+
+- **Keywords:** `length`, `min_length`, `max_length` and `fixed_length`
+  become `minLength`/`maxLength` (`minItems`/`maxItems` on a list),
+  `non_empty` `minLength: 1`, `range` `minimum`/`maximum` (or the
+  exclusive pair), `email`, `uuid` and a versioned `ip` a `format`,
+  `one_of` an `enum`, and `starts_with`, `ends_with`, `alpha`,
+  `alpha_numeric`, `ascii`, `hex_code` and `regex` a `pattern` (the first
+  one, when a field has several).
+- **Extensions:** `x-rok-messages` maps each keyword to the message the
+  server answers, and `x-rok-transforms` lists `trim` and `lowercase` in
+  the order they run. The TypeScript Client turns them into zod:
+  `z.string().trim().toLowerCase().min(8, "…")`.
+- **Server-only:** `iban`, `credit_card`, `jwt`, `coordinates`, `mobile`,
+  `postal_code`, `ulid`, `not_one_of`, `custom`, the conditional rules,
+  the rules of a field under `when`, `validate_with` and the database
+  rules stay off the document; so do `url` (it takes a value without a
+  scheme, which `format: uri` refuses) and `ip` of either version. A
+  generic input isn't registered.
 
 ## In a generated API
 
