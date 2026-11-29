@@ -82,6 +82,15 @@ that it exists and won't ship a tag without it).
   query's parameters as a zod schema (`UsersListQuerySchema`, its type
   inferred) with the same rules. Request bodies are still sent unchecked;
   the Dart and Rust Clients are unchanged.
+- Idempotency keys in every Client (engine ADR 0027, amended 2026-11-29).
+  An operation declaring an `Idempotency-Key` header sends a fresh UUID
+  unless the caller gives one, even when the document requires it:
+  TypeScript `{ idempotencyKey }`, Dart `RequestOptions(idempotencyKey: …)`,
+  Rust an `Option<&str>` argument. A failed call's error carries the key it
+  sent (`error.idempotencyKey`, `e.idempotencyKey`, `err.idempotency_key`),
+  so a retry after a dropped connection sends it again; `idempotencyKey()`
+  (Rust `idempotency_key()`) makes one up front. A TanStack mutation keeps
+  one key across its retries. The server half is a template's.
 
 - Docs: [What typed queries support](crates/rok-data-sqlc/docs/guide/typed-queries.md),
   one table of every SQL form query typing understands (computed columns,

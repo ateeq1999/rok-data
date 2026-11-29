@@ -207,6 +207,14 @@ fn method(
                 "a header parameter that is not a scalar",
             ));
         }
+        // `RequestOptions(idempotencyKey: …)`, a fresh key when left out.
+        if parameter.is_idempotency_key() {
+            headers.push(format!(
+                "{}: options?.idempotencyKey ?? idempotencyKey()",
+                string(&parameter.name)
+            ));
+            continue;
+        }
         let ty = if parameter.required {
             ty
         } else {

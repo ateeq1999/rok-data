@@ -78,10 +78,14 @@ pub(super) fn taken_by_options(named: &Named<'_>, field: &str) -> bool {
         .any(|parameter| path_argument(&parameter.name) == field)
 }
 
-/// Whether the call's options must be given: a header it takes is
-/// required.
+/// Whether the call's options must be given: a header it takes is one
+/// the caller must give.
 pub(super) fn options_required(named: &Named<'_>) -> bool {
-    named.op.header_params.iter().any(|p| p.required)
+    named
+        .op
+        .header_params
+        .iter()
+        .any(|p| p.required_of_caller())
 }
 
 /// The type of the call's options: `RequestOptions`, with its headers
@@ -183,10 +187,15 @@ pub(super) fn file(operations: &[Named<'_>], names: &TypeNames) -> String {
     }
     let routes = all.iter().any(|named| named.op.is_browser_route());
     let fetched = !routes || all.iter().any(|named| !named.op.is_browser_route());
-    let runtime: Vec<&str> = [(routes, "apiUrl"), (fetched, "request")]
-        .into_iter()
-        .filter_map(|(used, name)| used.then_some(name))
-        .collect();
+    let keyed = all.iter().any(|named| named.op.idempotency_key().is_some());
+    let runtime: Vec<&str> = [
+        (routes, "apiUrl"),
+        (keyed, "idempotencyKey"),
+        (fetched, "request"),
+    ]
+    .into_iter()
+    .filter_map(|(used, name)| used.then_some(name))
+    .collect();
     out.push_str(&format!(
         "\nimport {{ {} }} from \"./runtime\"\n",
         runtime.join(", ")
@@ -261,12 +270,29 @@ fn call(named: &Named<'_>, names: &TypeNames) -> String {
         } else {
             "options?."
         };
+        // An `Idempotency-Key` left out is a fresh one.
         let headers: Vec<String> = op
             .header_params
             .iter()
-            .map(|p| format!("{:?}: {options}{}", p.name, header_field(&p.name)))
+            .map(|p| {
+                let fill = if p.is_idempotency_key() {
+                    " ?? idempotencyKey()"
+                } else {
+                    ""
+                };
+                format!("{:?}: {options}{}{fill}", p.name, header_field(&p.name))
+            })
             .collect();
-        fields.push(format!("headers: {{ {} }}", headers.join(", ")));
+        let one_line = format!("headers: {{ {} }}", headers.join(", "));
+        // Prettier's width: a field past it opens a line per header.
+        if one_line.len() + 10 <= 80 {
+            fields.push(one_line);
+        } else {
+            fields.push(format!(
+                "headers: {{\n            {},\n          }}",
+                headers.join(",\n            ")
+            ));
+        }
     }
     fields.push(format!("secured: {}", op.secured));
     fields.push(format!(

@@ -103,6 +103,22 @@ pub struct Parameter {
     pub description: Option<String>,
 }
 
+impl Parameter {
+    /// Whether it is an `Idempotency-Key` header: repeats of one request
+    /// share it, so the server answers them all with the first answer. A
+    /// Client fills a fresh key when its caller gives none, and its error
+    /// carries the key sent, for a retry to send again.
+    pub fn is_idempotency_key(&self) -> bool {
+        self.name.eq_ignore_ascii_case("idempotency-key")
+    }
+
+    /// Whether a caller must give it: a required parameter, but not an
+    /// `Idempotency-Key`, which the Client fills when left out.
+    pub fn required_of_caller(&self) -> bool {
+        self.required && !self.is_idempotency_key()
+    }
+}
+
 /// A request body.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Body {
@@ -133,6 +149,13 @@ impl Operation {
     /// of calling it.
     pub fn is_browser_route(&self) -> bool {
         self.response == Response::Redirect
+    }
+
+    /// Its `Idempotency-Key` header parameter, if it declares one.
+    pub fn idempotency_key(&self) -> Option<&Parameter> {
+        self.header_params
+            .iter()
+            .find(|parameter| parameter.is_idempotency_key())
     }
 }
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -37,6 +38,7 @@ final class ApiException implements Exception {
     this.code,
     this.message, {
     this.details = const {},
+    this.idempotencyKey,
   });
 
   /// The HTTP status, or 0 when no answer came.
@@ -51,6 +53,13 @@ final class ApiException implements Exception {
   /// The broken rules of a rejected body (a `422`), by field path; empty
   /// otherwise.
   final Map<String, List<FieldIssue>> details;
+
+  /// The `Idempotency-Key` the failed call sent, when its operation takes
+  /// one. A retry passes it again
+  /// (`RequestOptions(idempotencyKey: e.idempotencyKey)`), and the API
+  /// answers it with the first request's answer instead of running the
+  /// request twice.
+  final String? idempotencyKey;
 
   /// Whether the API rejected the body's fields: [details] says which.
   bool get isValidation => details.isNotEmpty;
@@ -108,6 +117,7 @@ final class RequestOptions {
     this.headers = const {},
     this.keepSession = false,
     this.timeout,
+    this.idempotencyKey,
   });
 
   /// Extra headers, sent as they are.
@@ -119,6 +129,26 @@ final class RequestOptions {
 
   /// How long to wait for the answer; fails with `code` `timeout`.
   final Duration? timeout;
+
+  /// The `Idempotency-Key` of an operation that takes one: left out, the
+  /// call sends a fresh key. A retry sends the key again: the failed
+  /// call's `ApiException.idempotencyKey`.
+  final String? idempotencyKey;
+}
+
+final _random = Random.secure();
+
+/// A fresh `Idempotency-Key`: a random (version 4) UUID. A call whose
+/// operation takes one sends a fresh key when its options give none; make
+/// one up front to send the same key with every try of one request.
+String idempotencyKey() {
+  final bytes = List<int>.generate(16, (_) => _random.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  final hex = [for (final byte in bytes) byte.toRadixString(16).padLeft(2, '0')]
+      .join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+      '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
 }
 
 /// Raw bytes sent or answered, with their media type.
@@ -297,6 +327,11 @@ final class Transport {
     request.headers
       ..addAll(headers)
       ..addAll(options.headers);
+    // A failure carries the key it sent, for a retry to send again.
+    final sentKey = [
+      for (final MapEntry(:key, :value) in request.headers.entries)
+        if (key.toLowerCase() == 'idempotency-key') value,
+    ].firstOrNull;
     final http.Response response;
     try {
       var answer = _http.send(request).then(http.Response.fromStream);
@@ -305,13 +340,23 @@ final class Transport {
       }
       response = await answer;
     } on TimeoutException {
-      throw const ApiException(0, 'timeout', 'The server did not answer in time');
+      throw ApiException(
+        0,
+        'timeout',
+        'The server did not answer in time',
+        idempotencyKey: sentKey,
+      );
     } on Exception {
-      throw const ApiException(0, 'network_error', 'Cannot reach the server');
+      throw ApiException(
+        0,
+        'network_error',
+        'Cannot reach the server',
+        idempotencyKey: sentKey,
+      );
     }
     final status = response.statusCode;
     if (status >= 200 && status < 300) return response;
-    final error = _error(response);
+    final error = _error(response, sentKey);
     // Only a 401 for the token this call sent says the session is over; a
     // call sent without one says nothing about it.
     if (status == 401 &&
@@ -323,7 +368,7 @@ final class Transport {
     throw error;
   }
 
-  static ApiException _error(http.Response response) {
+  static ApiException _error(http.Response response, String? idempotencyKey) {
     Object? payload;
     try {
       payload = jsonDecode(utf8.decode(response.bodyBytes));
@@ -348,6 +393,7 @@ final class Transport {
               (response.reasonPhrase ?? 'Request failed'),
       },
       details: _details(error['details']),
+      idempotencyKey: idempotencyKey,
     );
   }
 

@@ -163,6 +163,28 @@ fn call(named: &Named<'_>, types: &mut Types<'_>) -> Result<(String, bool), Erro
         }
         let name = argument(&parameter.name);
         let header = format!("{:?}", parameter.name);
+        let description = parameter
+            .description
+            .as_deref()
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map_or_else(String::new, |text| {
+                let mut chars = text.chars();
+                let first = chars.next().map(|c| c.to_lowercase().collect::<String>());
+                format!(": {}{}", first.unwrap_or_default(), chars.as_str())
+            });
+        // Always an `Option<&str>`: `None` is a fresh key.
+        if parameter.is_idempotency_key() {
+            arguments.push(format!("{name}: Option<&str>"));
+            chain.push(format!(".idempotency_key({name})"));
+            header_docs.push(format!(
+                "    /// `{name}` is sent as `{}`{description}\n    ///\n    \
+                 /// `None` sends a fresh key; a retry sends the key again, the failed\n    \
+                 /// call's `err.idempotency_key`.\n",
+                parameter.name
+            ));
+            continue;
+        }
         let (ty, value) = if matches!(parameter.schema, Schema::String(_)) {
             ("&str".to_owned(), name.clone())
         } else {
@@ -187,16 +209,6 @@ fn call(named: &Named<'_>, types: &mut Types<'_>) -> Result<(String, bool), Erro
             arguments.push(format!("{name}: Option<{ty}>"));
             chain.push(format!(".optional_header({header}, {value})"));
         }
-        let description = parameter
-            .description
-            .as_deref()
-            .map(str::trim)
-            .filter(|text| !text.is_empty())
-            .map_or_else(String::new, |text| {
-                let mut chars = text.chars();
-                let first = chars.next().map(|c| c.to_lowercase().collect::<String>());
-                format!(": {}{}", first.unwrap_or_default(), chars.as_str())
-            });
         header_docs.push(format!(
             "    /// `{name}` is sent as `{}`{description}\n",
             parameter.name

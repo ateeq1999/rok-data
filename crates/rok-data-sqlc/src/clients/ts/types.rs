@@ -407,17 +407,32 @@ fn string_enum(values: &[String], rules: &Rules) -> String {
     }
 }
 
-/// An object type of `parameters`, each its `key`, optional unless
-/// required.
+/// An object type of the header `parameters`, each its `key`, optional
+/// unless the caller must give it (an `Idempotency-Key` is filled when
+/// left out).
 fn parameters(parameters: &[Parameter], names: &TypeNames, key: fn(&str) -> String) -> String {
     let inner = "  ";
     let mut out = String::from("{\n");
     for parameter in parameters {
-        out.push_str(&doc(parameter.description.as_deref(), inner));
+        let mut text = parameter.description.clone().unwrap_or_default();
+        if parameter.is_idempotency_key() {
+            if !text.trim().is_empty() {
+                text.push_str("\n\n");
+            }
+            text.push_str(
+                "Left out, the call sends a fresh key. A retry sends the key again:\n\
+                 the failed call's `error.idempotencyKey`.",
+            );
+        }
+        out.push_str(&doc(Some(&text), inner));
         out.push_str(&format!(
             "{inner}{}{}: {}\n",
             key(&parameter.name),
-            if parameter.required { "" } else { "?" },
+            if parameter.required_of_caller() {
+                ""
+            } else {
+                "?"
+            },
             render(&parameter.schema, names, inner)
         ));
     }

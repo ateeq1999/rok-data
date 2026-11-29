@@ -189,7 +189,7 @@ fn the_runtime_carries_the_session_hook_and_the_error_shape() {
     assert!(library.contains(
         "export 'src/runtime.dart'\n    show\n        ApiException,\n        AppLifecycle,\n        \
          Bytes,\n        FieldIssue,\n        Nullable,\n        Pager,\n        RequestOptions,\n        \
-         Session,\n        poll;\n"
+         Session,\n        idempotencyKey,\n        poll;\n"
     ));
 }
 
@@ -342,6 +342,42 @@ fn an_optional_header_is_nullable() {
         )
     );
     assert!(client.contains("      headers: {'X-Trace-Id': xTraceId},\n"));
+}
+
+/// An `Idempotency-Key` is `RequestOptions(idempotencyKey: …)`, not a
+/// parameter, even when the document requires it: left out, the call
+/// sends a fresh key, and the `ApiException` of a failed call carries the
+/// key it sent, for the retry.
+#[test]
+fn an_idempotency_key_is_an_option_filled_when_left_out() {
+    let document = document(
+        json!({"/checkout/{id}/pay": {"post": {
+            "operationId": "pay", "tags": ["checkout"],
+            "parameters": [
+                {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}},
+                {"name": "Idempotency-Key", "in": "header", "required": true,
+                 "schema": {"type": "string"}},
+            ],
+            "responses": {"204": {"description": ""}},
+        }}}),
+        json!({}),
+    );
+    let files = emitted(&document);
+    let client = file(&files, "lib/src/client.dart");
+    assert!(
+        client.contains(
+            "  Future<void> pay(\n    String id, {\n    RequestOptions? options,\n  }) => \
+             _transport.none(\n    Call(\n      'POST',\n      \
+             '/checkout/${Uri.encodeComponent(id)}/pay',\n      \
+             headers: {'Idempotency-Key': options?.idempotencyKey ?? idempotencyKey()},\n    \
+             ),\n    options,\n  );\n"
+        ),
+        "{client}"
+    );
+    let runtime = file(&files, "lib/src/runtime.dart");
+    assert!(runtime.contains("String idempotencyKey() {"));
+    assert!(runtime.contains("  final String? idempotencyKey;\n"));
+    assert!(runtime.contains("    this.idempotencyKey,\n"));
 }
 
 /// Karibu Pass's `NextPayout`, read: `status` a documented

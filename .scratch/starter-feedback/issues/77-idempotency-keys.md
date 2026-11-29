@@ -14,8 +14,9 @@ Karibu Pass's mobile App gets `ApiException(0, network_error)` with no way to kn
 
 **Blocked by:** template tickets 44 and 11 landing (the template batch in progress)
 
-**Status:** ready-for-agent
+**Status:** blocked (the engine half is done on sf/77; the template half, the idempotency layer and the recipe, waits on a rok release carrying it)
 
 - [ ] A repeated `pay` with the same key starts one payment and returns the first answer (test against PostgreSQL)
 - [ ] The same key with another body is refused
 - [ ] Each Client fills and reuses the key (emission tests); the recipe compiles
+  - [x] Engine half: each Client fills a fresh key when the caller gives none and reuses it on retry (the error carries the key sent), with emission tests, and engine ADR 0027 is amended 2026-11-29. The recipe is the template half.
