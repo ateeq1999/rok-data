@@ -250,3 +250,17 @@ The 2026-11-03 amendment made the TypeScript Client read the server's rules, but
 - **Unchanged:** request bodies are still sent unchecked at runtime, since the type checks a body's shape at compile time and the server checks its values. The Dart and Rust Clients still read past the rules; the contract now carries them for when they adopt them.
 
 **Considered:** hand-written `#[schema(min_length = …)]` beside each `#[rok(validate(…))]`, and the generator keeping its copy with the missing keywords added. Both write every rule twice, in two places that drift apart.
+
+## Amended 2026-11-29
+
+A payment call that loses its connection leaves the App not knowing whether the payment went out, so it never retries (Karibu Pass, starter-feedback ticket 77). A server that stores the first answer per `Idempotency-Key` makes the retry safe, but only if the Client sends the same key again.
+
+- **An `Idempotency-Key` header is filled by the Client.** It is recognised by name, in any case. A caller may give it and never has to, even when the document requires it: left out, the call sends a fresh random (version 4) UUID.
+  - TypeScript: an optional `idempotencyKey` in the call's options (`api.checkout.pay(id, body, { idempotencyKey })`), the call writing `options?.idempotencyKey ?? idempotencyKey()`.
+  - Dart: `RequestOptions(idempotencyKey: …)`, not a named parameter.
+  - Rust: an `Option<&str>` argument where the header stands (`client.checkout().pay(&id, &body, None)`), sent through `Call::idempotency_key`.
+- **A failure carries the key it sent.** `ApiError.idempotencyKey` (TypeScript), `ApiException.idempotencyKey` (Dart) and `ApiError::idempotency_key` (Rust) hold it for an error answer or for no answer, and are empty for an operation without the header. A retry passes it back, and the server answers with the first request's answer instead of running the request again.
+- **One key per mutation.** A TanStack mutation's retries run with the same variables, so its factory sends `variables.idempotencyKey ?? idempotencyKeyOf(variables)`: one key per `mutate`, kept for its retries.
+- **A key up front:** `idempotencyKey()` (Rust `idempotency_key()`). The Rust runtime takes its randomness from the standard library's OS-seeded hasher keys, so the crate gains no dependency.
+
+**Considered:** a `uuid` dependency in the Rust Client, which would mean a template change to its manifest for one function. Retrying inside the runtime was also considered, but whether a call is worth retrying, and when, is the App's decision. Handing back only a fresh key from a helper was the third option. It would make every caller mint a key before every call just to be able to retry.

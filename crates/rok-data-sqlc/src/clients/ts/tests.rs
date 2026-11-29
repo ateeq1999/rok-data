@@ -286,6 +286,79 @@ fn an_optional_header_leaves_the_options_optional() {
     ));
 }
 
+/// Karibu Pass's `POST /checkout/{id}/pay`, read: it declares a required
+/// `Idempotency-Key`, as a server holding repeats to one payment does.
+fn karibu_pay() -> Document {
+    let json = json!({
+        "openapi": "3.1.0", "info": {},
+        "paths": {"/checkout/{id}/pay": {"post": {
+            "operationId": "pay", "tags": ["checkout"],
+            "parameters": [
+                {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}},
+                {"name": "Idempotency-Key", "in": "header", "required": true,
+                 "description": "Repeats of one payment share it.",
+                 "schema": {"type": "string"}},
+            ],
+            "responses": {"204": {"description": ""}},
+        }}},
+    });
+    Document::parse(&json.to_string()).unwrap_or_else(|err| panic!("{err}"))
+}
+
+/// An `Idempotency-Key` is the option `idempotencyKey`, optional even when
+/// the document requires it: left out, the call sends a fresh key, and the
+/// `ApiError` of a failed call carries the key it sent, for the retry.
+#[test]
+fn an_idempotency_key_is_filled_and_reusable() {
+    let files = emitted(&karibu_pay());
+    let types = file(&files, "src/types.ts");
+    assert!(
+        types.contains(
+            "export type CheckoutPayHeaders = {\n  \
+             /**\n   * Repeats of one payment share it.\n   *\n   \
+             * Left out, the call sends a fresh key. A retry sends the key again:\n   \
+             * the failed call's `error.idempotencyKey`.\n   */\n  \
+             idempotencyKey?: string\n}\n"
+        ),
+        "{types}"
+    );
+    let calls = file(&files, "src/calls.ts");
+    assert!(
+        calls.contains("import { idempotencyKey, request } from \"./runtime\"\n"),
+        "{calls}"
+    );
+    assert!(
+        calls.contains("      options?: RequestOptions & CheckoutPayHeaders\n"),
+        "{calls}"
+    );
+    assert!(
+        calls.contains(
+            "          headers: {\n            \
+             \"Idempotency-Key\": options?.idempotencyKey ?? idempotencyKey(),\n          },\n"
+        ),
+        "{calls}"
+    );
+    // TanStack Query retries a mutation with the same variables: one key
+    // per `mutate`, sent again by each retry.
+    let queries = file(&files, "src/queries.ts");
+    assert!(
+        queries.contains("import { idempotencyKeyOf, type RequestOptions } from \"./runtime\"\n"),
+        "{queries}"
+    );
+    assert!(
+        queries.contains(
+            "          api.checkout.pay(variables.id, {\n            ...options,\n            \
+             idempotencyKey: variables.idempotencyKey ?? idempotencyKeyOf(variables),\n          \
+             }),\n"
+        ),
+        "{queries}"
+    );
+    let runtime = file(&files, "src/runtime.ts");
+    assert!(runtime.contains("export function idempotencyKey(): string {"));
+    assert!(runtime.contains("export function idempotencyKeyOf(variables: object): string {"));
+    assert!(runtime.contains("  readonly idempotencyKey?: string\n"));
+}
+
 /// Karibu Pass's `NextPayout`, read: `status` a documented
 /// `Option<PayoutStatus>`, `kind` the same with a description of its own.
 fn next_payout() -> Document {

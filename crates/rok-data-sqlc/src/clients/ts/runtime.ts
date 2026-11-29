@@ -17,18 +17,27 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: string
   readonly details?: FieldDetails
+  /**
+   * The `Idempotency-Key` the failed call sent, when its operation takes
+   * one. A retry passes it again (`{ idempotencyKey: error.idempotencyKey }`),
+   * and the API answers it with the first request's answer instead of
+   * running the request twice.
+   */
+  readonly idempotencyKey?: string
 
   constructor(
     status: number,
     code: string,
     message: string,
-    details?: FieldDetails
+    details?: FieldDetails,
+    idempotencyKey?: string
   ) {
     super(message)
     this.name = "ApiError"
     this.status = status
     this.code = code
     this.details = details
+    this.idempotencyKey = idempotencyKey
   }
 }
 
@@ -166,6 +175,44 @@ function headerValue(name: string, value: string | number | boolean) {
 }
 
 /**
+ * A fresh `Idempotency-Key`: a random (version 4) UUID. A call whose
+ * operation takes one sends a fresh key when its caller gives none; make
+ * one up front to send the same key with every try of one request.
+ */
+export function idempotencyKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  // The version (4) and variant (RFC 9562) bits.
+  const hex = Array.from(bytes, (byte, at) =>
+    (at === 6 ? (byte & 0x0f) | 0x40 : at === 8 ? (byte & 0x3f) | 0x80 : byte)
+      .toString(16)
+      .padStart(2, "0")
+  ).join("")
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join("-")
+}
+
+const keysOfVariables = new WeakMap<object, string>()
+
+/**
+ * The `Idempotency-Key` of a mutation's `variables`, fresh for each new
+ * object. TanStack Query retries a mutation with the same variables, so
+ * every retry of one `mutate` sends one key.
+ */
+export function idempotencyKeyOf(variables: object): string {
+  let key = keysOfVariables.get(variables)
+  if (key === undefined) {
+    key = idempotencyKey()
+    keysOfVariables.set(variables, key)
+  }
+  return key
+}
+
+/**
  * Used only when the server sent no message of its own (for instance a proxy
  * rejecting an oversized body before it reaches the API). The server's
  * `error.message` always wins.
@@ -175,7 +222,7 @@ const FALLBACK_MESSAGES: Record<number, string> = {
   415: "That file type is not supported.",
 }
 
-async function toApiError(res: Response) {
+async function toApiError(res: Response, idempotencyKey?: string) {
   let payload: unknown = null
   try {
     payload = await res.json()
@@ -193,7 +240,8 @@ async function toApiError(res: Response) {
     err?.message ??
       FALLBACK_MESSAGES[res.status] ??
       (res.statusText || "Request failed"),
-    err?.details ?? undefined
+    err?.details ?? undefined,
+    idempotencyKey
   )
 }
 
@@ -221,6 +269,10 @@ export async function request<T>(
       headers[name] = headerValue(name, value)
   }
   if (options.headers) Object.assign(headers, options.headers)
+  // A failure carries the key it sent, for a retry to send again.
+  const sentKey = Object.entries(headers).find(
+    ([name]) => name.toLowerCase() === "idempotency-key"
+  )?.[1]
 
   let res: Response
   try {
@@ -234,11 +286,17 @@ export async function request<T>(
     })
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err
-    throw new ApiError(0, "network_error", "Cannot reach the server")
+    throw new ApiError(
+      0,
+      "network_error",
+      "Cannot reach the server",
+      undefined,
+      sentKey
+    )
   }
 
   if (!res.ok) {
-    const error = await toApiError(res)
+    const error = await toApiError(res, sentKey)
     // Only a 401 for the token this call sent says the session is over; a
     // call sent without one says nothing about it.
     if (res.status === 401 && token && !options.keepSession)

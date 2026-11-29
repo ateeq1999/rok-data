@@ -39,6 +39,11 @@ pub struct ApiError {
     pub message: String,
     /// The broken rules by field, when the API reported any.
     pub details: Option<FieldDetails>,
+    /// The `Idempotency-Key` the failed call sent, when its operation
+    /// takes one. A retry passes it again (`Some(&key)`), and the API
+    /// answers it with the first request's answer instead of running the
+    /// request twice.
+    pub idempotency_key: Option<String>,
     source: Option<reqwest::Error>,
 }
 
@@ -49,6 +54,7 @@ impl ApiError {
             code: code.to_owned(),
             message: message.into(),
             details: None,
+            idempotency_key: None,
             source: None,
         }
     }
@@ -250,8 +256,46 @@ impl Client {
             } else {
                 self.on_unauthorized.clone()
             },
+            idempotency_key: None,
         })
     }
+}
+
+/// A fresh `Idempotency-Key`: a random (version 4) UUID. A call whose
+/// operation takes one sends a fresh key when given `None`; make one up
+/// front to send the same key with every try of one request.
+///
+/// The randomness is the standard library's: the keys of its hashers,
+/// which it draws from the operating system.
+pub fn idempotency_key() -> String {
+    use std::hash::{BuildHasher, Hasher, RandomState};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let count = COUNT.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    // Every `RandomState` is keyed apart from the ones before it.
+    let half = || {
+        let mut hasher = RandomState::new().build_hasher();
+        hasher.write_u64(count);
+        hasher.write_u128(nanos);
+        u128::from(hasher.finish())
+    };
+    let mut bytes = ((half() << 64) | half()).to_be_bytes();
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..]
+    )
 }
 
 /// One request on its way: what the generated operations build.
@@ -262,9 +306,20 @@ pub struct Call {
     typed: bool,
     token: Option<String>,
     on_unauthorized: Option<Unauthorized>,
+    /// The `Idempotency-Key` sent, which a failure carries.
+    idempotency_key: Option<String>,
 }
 
 impl Call {
+    /// Sends `key` as the `Idempotency-Key`, or a fresh key for `None`;
+    /// a failure carries the key sent, for a retry to send again.
+    pub fn idempotency_key(mut self, key: Option<&str>) -> Call {
+        let key = key.map_or_else(idempotency_key, str::to_owned);
+        self.builder = self.builder.header("Idempotency-Key", key.as_str());
+        self.idempotency_key = Some(key);
+        self
+    }
+
     /// Adds the query `query`.
     pub fn query<Q: Serialize + ?Sized>(mut self, query: &Q) -> Call {
         self.builder = self.builder.query(query);
@@ -312,8 +367,18 @@ impl Call {
         self
     }
 
-    /// Sends the request; a success's answer, or the error.
+    /// Sends the request; a success's answer, or the error, carrying the
+    /// `Idempotency-Key` sent.
     async fn send(self) -> Result<reqwest::Response, ApiError> {
+        let key = self.idempotency_key.clone();
+        self.exchange().await.map_err(|err| ApiError {
+            idempotency_key: key,
+            ..err
+        })
+    }
+
+    /// Sends the request; a success's answer, or the error.
+    async fn exchange(self) -> Result<reqwest::Response, ApiError> {
         let response = self.builder.send().await.map_err(ApiError::network)?;
         let status = response.status();
         if status.is_success() {

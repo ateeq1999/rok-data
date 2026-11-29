@@ -52,12 +52,26 @@ pub(super) fn file(document: &Document, operations: &[Named<'_>], names: &TypeNa
         ));
     }
     out.push_str("import { api } from \"./calls\"\n");
-    out.push_str(match (paged.is_empty(), writes.is_empty()) {
-        (false, false) => "import { nextPage, type RequestOptions } from \"./runtime\"\n",
-        (false, true) => "import { nextPage } from \"./runtime\"\n",
-        (true, false) => "import type { RequestOptions } from \"./runtime\"\n",
-        (true, true) => "",
-    });
+    let keyed = writes
+        .iter()
+        .any(|named| named.op.idempotency_key().is_some());
+    let mut runtime: Vec<&str> = [(keyed, "idempotencyKeyOf"), (!paged.is_empty(), "nextPage")]
+        .into_iter()
+        .filter_map(|(used, name)| used.then_some(name))
+        .collect();
+    match (runtime.is_empty(), writes.is_empty()) {
+        (true, true) => {}
+        (true, false) => out.push_str("import type { RequestOptions } from \"./runtime\"\n"),
+        (false, writes_empty) => {
+            if !writes_empty {
+                runtime.push("type RequestOptions");
+            }
+            out.push_str(&format!(
+                "import {{ {} }} from \"./runtime\"\n",
+                runtime.join(", ")
+            ));
+        }
+    }
     let mut used = used_types(&reads, names, false);
     used.extend(used_types(&writes, names, false));
     out.push_str(&import_types(&used));
@@ -256,7 +270,14 @@ fn mutation_with_headers(named: &Named<'_>, arguments: &[Argument]) -> String {
         .iter()
         .map(|parameter| {
             let field = header_field(&parameter.name);
-            format!("            {field}: variables.{field},\n")
+            // TanStack Query retries with the same variables: their key
+            // is sent again, and the next `mutate` gets a fresh one.
+            let fill = if parameter.is_idempotency_key() {
+                " ?? idempotencyKeyOf(variables)"
+            } else {
+                ""
+            };
+            format!("            {field}: variables.{field}{fill},\n")
         })
         .collect();
     format!(
