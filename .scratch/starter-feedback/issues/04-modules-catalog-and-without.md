@@ -14,9 +14,9 @@ Spec: `docs/specs/starter-feedback.md` · workspace ADR 0033
 
 **Blocked by:** grpc-api-template/08 (done)
 
-**Status:** ready-for-agent (rok-templates half first; see the order above)
+**Status:** blocked (rok-templates half done 2026-11-30: `catalog::modules`, `catalog::files_without`, the `rok:module` fences, `api-keys`' own schema files, and gates for the default and all-out combinations. The rok-data half, `--without` with its usage errors and the regeneration step, waits on a rok-templates release carrying it)
 
 - [ ] `--without api-keys` scaffolds a project that compiles and passes its tests
 - [ ] Unknown and needed-by-another Modules are usage errors naming them
-- [ ] Gates: default and all-out combinations green
+- [x] Gates: default and all-out combinations green
 - [ ] Glossary, CLI reference and guide describe Modules
