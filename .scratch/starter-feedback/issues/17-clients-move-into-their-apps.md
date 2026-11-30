@@ -13,7 +13,7 @@ Spec: `docs/specs/starter-feedback.md` · workspace ADR 0027 (amended 2026-11-03
 
 **Blocked by:** 16 (released in rok-data), grpc-api-template/08 (the gRPC Template shipped)
 
-**Status:** ready-for-agent
+**Status:** blocked (checked 2026-11-30: ticket 16's `layout = "sources"` is on main, e3a94ac, but no release carries it yet; v0.9.0 does not, and rok-templates' CI pins a released generator)
 
 - [ ] No root `clients/`; `rok gen` and `rok gen check` are clean on a fresh scaffold
 - [ ] The web, mobile, desktop and API gates pass
