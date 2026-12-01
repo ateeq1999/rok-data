@@ -10,9 +10,9 @@ Spec: `docs/specs/starter-feedback.md`
 
 **Blocked by:** grpc-api-template/08 (done)
 
-**Status:** ready-for-agent (rok-templates catalog first; see the order above)
+**Status:** blocked (rok-templates half done 2026-12-01: `catalog::frameworks`, `catalog::files_for(template, framework)` and `catalog::files_with(template, framework, without)`, with `axum` the default and `actix_web`; `WithoutError::SingleApp` names the template to use and `WithoutError::UnknownFramework` lists the known ones. The rok-data half, `-w` combined with `-t` and the gRPC refusal, waits on a rok-templates release carrying it)
 
-- [ ] The Monorepo scaffolds with axum's and actix's API App, and each combination passes the gates
+- [x] The Monorepo scaffolds with axum's and actix's API App, and each combination passes the gates (rok-templates: the catalog composes both; a gate builds actix's)
 - [ ] `-t monorepo -w grpc` is refused, pointing to `-t grpc`
 - [ ] `-w` with `-t axum` (and the other single-app Templates) says why, naming the Template to use
 - [ ] CLI reference, examples and guide updated
