@@ -283,7 +283,6 @@ fn render_create(output: &mut String, feature: &Feature<'_>, columns: &[&Column]
         if column.is_omittable_on_insert() && column.nullable {
             push_nullable(output, feature, true);
         }
-        rules::push_schema(output, feature.openapi, rules);
         push_rok(output, rules::rok_items(column, rules));
         push_field(output, feature, column, &field_type);
     }
@@ -363,7 +362,6 @@ fn render_update(output: &mut String, feature: &Feature<'_>, columns: &[&Column]
         if column.nullable {
             push_nullable(output, feature, false);
         }
-        rules::push_schema(output, feature.openapi, rules);
         push_rok(output, rules::rok_items(column, rules));
         push_field(output, feature, column, &field_type);
     }

@@ -251,6 +251,46 @@ fn an_optional_header_is_an_option() {
     );
 }
 
+/// An `Idempotency-Key` is an `Option<&str>` argument, even when the
+/// document requires it: `None` sends a fresh key, and the `ApiError` of a
+/// failed call carries the key it sent, for the retry.
+#[test]
+fn an_idempotency_key_is_an_argument_filled_when_none() {
+    let document = parsed(
+        json!({"/checkout/{id}/pay": {"post": {
+            "operationId": "pay", "tags": ["checkout"],
+            "parameters": [
+                {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}},
+                {"name": "Idempotency-Key", "in": "header", "required": true,
+                 "schema": {"type": "string"}},
+            ],
+            "responses": {"204": {"description": ""}},
+        }}}),
+        json!({}),
+    );
+    let files = emitted(&document);
+    let calls = file(&files, "src/calls.rs");
+    assert!(
+        calls.contains(
+            "    /// `idempotency_key` is sent as `Idempotency-Key`\n    ///\n    \
+             /// `None` sends a fresh key; a retry sends the key again, the failed\n    \
+             /// call's `err.idempotency_key`.\n    \
+             pub async fn pay(&self, id: &str, idempotency_key: Option<&str>) -> Result<(), \
+             ApiError> {\n        \
+             let id = crate::segment(id);\n        \
+             let path = format!(\"/checkout/{id}/pay\");\n        \
+             let call = self.client.call(Method::POST, &path, false)?;\n        \
+             call.idempotency_key(idempotency_key).empty_answer().await\n    }\n"
+        ),
+        "{calls}"
+    );
+    let runtime = file(&files, "src/runtime.rs");
+    assert!(runtime.contains("    pub idempotency_key: Option<String>,\n"));
+    assert!(runtime.contains("pub fn idempotency_key() -> String {"));
+    let lib = file(&files, "src/lib.rs");
+    assert!(lib.contains("idempotency_key"), "{lib}");
+}
+
 /// Optional sign-in (`security((), ("bearer_auth" = []))`, the empty
 /// requirement among them) sends the session's token when there is one;
 /// required sign-in keeps its wording.
@@ -428,7 +468,9 @@ fn a_paged_list_gets_a_pages_iterator() {
     assert!(runtime.contains("pub struct Pages<'a, P> {"));
     assert!(runtime.contains("    pub async fn next(&mut self) -> Option<Result<P, ApiError>> {"));
     let lib = file(&files, "src/lib.rs");
-    assert!(lib.contains("pub use runtime::{ApiError, Client, FieldDetails, FieldIssue, Pages};"));
+    assert!(lib.contains(
+        "pub use runtime::{ApiError, Client, FieldDetails, FieldIssue, Pages, idempotency_key};"
+    ));
 }
 
 /// A Browser route is a URL builder, not a call: a plain `fn`, named

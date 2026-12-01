@@ -29,6 +29,7 @@ tokio = { version = "1", features = ["rt", "macros"] }
 workspace = true
 
 [dev-dependencies]
-rok-data = { path = "../rok-data", features = ["testing", "chrono", "decimal"] }
+# `openapi` also runs rok-data's `tests/openapi.rs` in a workspace test run.
+rok-data = { path = "../rok-data", features = ["testing", "chrono", "decimal", "openapi"] }
 sqlgen-db = { path = "../../examples/sqlgen/db-gen" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

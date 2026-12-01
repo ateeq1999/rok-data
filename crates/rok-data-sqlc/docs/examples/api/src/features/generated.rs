@@ -4,6 +4,7 @@
 //! functions `app.rs` calls: [`register_services`] and [`configure_all`].
 
 use actix_web::web;
+use rok_data::openapi::ValidationRules;
 use sqlx::PgPool;
 use utoipa::openapi::Components;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
@@ -30,8 +31,8 @@ pub fn configure_all(cfg: &mut web::ServiceConfig) {
 }
 
 /// The `OpenAPI` document of every generated path and schema, with the
-/// `bearer_auth` security scheme. `crate::openapi::document` merges it into
-/// the hand-written `ApiDoc`.
+/// `bearer_auth` security scheme and the inputs' validation rules.
+/// `crate::openapi::document` merges it into the hand-written `ApiDoc`.
 #[derive(utoipa::OpenApi)]
 #[openapi(
     paths(
@@ -56,7 +57,7 @@ pub fn configure_all(cfg: &mut web::ServiceConfig) {
         tasks::dto::TaskInclude,
         tasks::dto::TaskWithProjectResponse,
     )),
-    modifiers(&BearerAuth),
+    modifiers(&BearerAuth, &ValidationRules),
     tags(
         (name = "health"),
         (name = "projects"),

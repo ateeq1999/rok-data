@@ -95,7 +95,6 @@ fn email_with_transforms_on_both_bodies() -> Result<()> {
     ///
     /// Transforms: `trim`, `toLowerCase`.
     /// Rules: `email`.
-    #[schema(format = \"email\")]
 {attr}
     pub email: String,"
         )),
@@ -103,19 +102,33 @@ fn email_with_transforms_on_both_bodies() -> Result<()> {
     );
     let update = struct_block(&dto, "UpdateUserDto");
     assert!(
-        update.contains(&format!(
-            "    #[schema(format = \"email\")]\n{attr}\n    pub email: Option<String>,"
-        )),
+        update.contains(&format!("{attr}\n    pub email: Option<String>,")),
         "{update}"
     );
     assert!(dto.contains("serde::Deserialize, rok_data::Input"), "{dto}");
+    // The rules are written once, on the struct: the document learns of them
+    // from `rok_data::Input`, not from a `#[schema(…)]` copy.
+    assert!(!dto.contains("#[schema(format"), "{dto}");
     assert!(!dto.contains("validator"), "{dto}");
+    // The generated document applies them, which needs rok-data's
+    // `openapi` feature.
+    let generated = project.read("src/features/generated.rs")?;
+    assert!(
+        generated.contains("    modifiers(&BearerAuth, &ValidationRules),\n"),
+        "{generated}"
+    );
+    assert!(
+        generated.contains("use rok_data::openapi::ValidationRules;\n"),
+        "{generated}"
+    );
+    let db_mod = project.read("src/db/mod.rs")?;
+    assert!(db_mod.contains("\"openapi\""), "{db_mod}");
     Ok(())
 }
 
 /// Every other rule is the runtime catalogue's, next to the column's own
-/// `length` rule; the OpenAPI document gets the keywords utoipa can carry,
-/// and the rest in the field's description.
+/// `length` rule, and every rule in the field's description: the document
+/// learns of them from the input.
 #[test]
 fn other_rules_are_the_runtime_catalogue() -> Result<()> {
     let project = Project::new(SCHEMA)?;
@@ -129,7 +142,6 @@ fn other_rules_are_the_runtime_catalogue() -> Result<()> {
     assert!(
         create.contains(
             "    /// Rules: `alphaNumeric(allowDashes)`, `minLength(3)`.
-    #[schema(min_length = 3)]
     #[rok(validate(
         length(max = 40, message = \"handle must be at most 40 characters\"),
         alpha_numeric(dashes),
@@ -180,7 +192,7 @@ fn patterns_need_the_regex_feature() -> Result<()> {
         "{create}"
     );
     assert!(
-        create.contains("    #[schema(pattern = \"^[a-z0-9-]+$\")]\n    #[rok(validate(regex = \"^[a-z0-9-]+$\"))]"),
+        create.contains("    #[rok(validate(regex = \"^[a-z0-9-]+$\"))]\n    pub nickname"),
         "{create}"
     );
     let db_mod = project.read("src/db/mod.rs")?;
@@ -224,6 +236,8 @@ fn rules_without_the_document() -> Result<()> {
     let dto = project.dto(&config)?;
     assert!(!dto.contains("#[schema("), "{dto}");
     assert!(dto.contains("max_length = 80"), "{dto}");
+    let db_mod = project.read("src/db/mod.rs")?;
+    assert!(!db_mod.contains("\"openapi\""), "{db_mod}");
     Ok(())
 }
 /// Every rule at once, on long names, is laid out as rustfmt lays it out.

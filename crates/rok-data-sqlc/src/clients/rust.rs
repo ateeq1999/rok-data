@@ -126,7 +126,7 @@ pub mod calls;
 mod runtime;
 pub mod types;
 
-pub use runtime::{ApiError, Client, FieldDetails, FieldIssue, Pages};
+pub use runtime::{ApiError, Client, FieldDetails, FieldIssue, Pages, idempotency_key};
 #[doc(hidden)]
 pub use runtime::{Call, nullable, segment};
 pub use types::*;
@@ -260,6 +260,10 @@ fn readme(operations: &[Named<'_>]) -> String {
          - `client.<tag>().<operation>(...)`: one typed `async` call per operation, \
          path parameters first, then the body, then the query, then the headers \
          (`if_match`).\n\
+         - An operation taking an `Idempotency-Key` takes it as an `Option<&str>`: \
+         `None` sends a fresh key. A failed call's `ApiError` carries the key it sent, \
+         so a retry (`err.idempotency_key.as_deref()`) gets the first answer instead of \
+         running twice; `idempotency_key()` makes a key up front.\n\
          - A list that pages (by page number or by cursor) also has \
          `client.<tag>().<operation>_pages(&query)`, its `Pages`: `while let Some(page) \
          = pages.next().await` reads one page at a time, to the last.\n\

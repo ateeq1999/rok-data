@@ -6,8 +6,8 @@ Spec: `docs/specs/starter-feedback.md` (Bugs found building on it)
 
 **Blocked by:** grpc-api-template/08 (the gRPC Template shipped)
 
-**Status:** blocked
+**Status:** done (rok-templates `spec/starter-feedback`, PR #19; the pin is Rust 1.99, the minimum stays 1.94)
 
-- [ ] Each Template (and the Monorepo root) has `rust-toolchain.toml`
-- [ ] CI's gates use the pinned toolchain; the pin and CI agree (test)
-- [ ] The template READMEs say how to move it
+- [x] Each Template (and the Monorepo root) has `rust-toolchain.toml`
+- [x] CI's gates use the pinned toolchain; the pin and CI agree (test)
+- [x] The template READMEs say how to move it

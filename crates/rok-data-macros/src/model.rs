@@ -4,6 +4,7 @@ use syn::{Ident, LitStr, Path, spanned::Spanned};
 
 mod accessors;
 pub(crate) mod checks;
+pub(crate) mod contract;
 pub(crate) mod conventions;
 pub(crate) mod expand;
 pub(crate) mod from_row;
@@ -40,7 +41,7 @@ pub(crate) struct Field {
 }
 
 /// A `#[rok(validate(…))]` rule.
-enum Rule {
+pub(crate) enum Rule {
     Length(Option<syn::Expr>, Option<syn::Expr>),
     /// `range(min, max)`, each bound `(value, exclusive)`: `exclusive_min` /
     /// `exclusive_max` give an exclusive one.

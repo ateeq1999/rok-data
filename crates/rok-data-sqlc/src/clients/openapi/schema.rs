@@ -1,6 +1,8 @@
 //! The JSON Schemas of the subset: what utoipa writes for a Rust type
 //! deriving `ToSchema`, read into [`Schema`].
 
+use std::collections::BTreeMap;
+
 use serde_json::{Map, Value};
 
 use super::{Error, Result, object, only, pointer, unsupported};
@@ -23,8 +25,9 @@ pub enum Schema {
     /// `{"type": "string"}`, its `format` (`uuid`, `date-time`) and its
     /// length and pattern.
     String(Rules),
-    /// A string `enum`: its values.
-    StringEnum(Vec<String>),
+    /// A string `enum`: its values, and the message and transforms of the
+    /// server's rule that holds a field to them (`one_of`).
+    StringEnum(Vec<String>, Box<Rules>),
     /// `{"type": "array", "items": ...}`.
     Array(Box<Schema>),
     /// `{"type": "object"}`: its properties and, for a map, the schema of
@@ -64,6 +67,12 @@ pub struct Rules {
     pub exclusive_minimum: Option<f64>,
     /// `exclusiveMaximum`.
     pub exclusive_maximum: Option<f64>,
+    /// `x-rok-messages`: the server's message for each keyword above
+    /// (`minLength`, `format`, …, and `enum`), by keyword.
+    pub messages: BTreeMap<String, String>,
+    /// `x-rok-transforms`: what the server does to the value before it
+    /// checks it (`trim`, `lowercase`), in order.
+    pub transforms: Vec<String>,
 }
 
 impl Rules {
@@ -81,6 +90,28 @@ impl Rules {
             maximum: number("maximum"),
             exclusive_minimum: number("exclusiveMinimum"),
             exclusive_maximum: number("exclusiveMaximum"),
+            messages: map
+                .get("x-rok-messages")
+                .and_then(Value::as_object)
+                .map(|messages| {
+                    messages
+                        .iter()
+                        .filter_map(|(keyword, message)| {
+                            Some((keyword.clone(), message.as_str()?.to_owned()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            transforms: map
+                .get("x-rok-transforms")
+                .and_then(Value::as_array)
+                .map(|names| {
+                    names
+                        .iter()
+                        .filter_map(|name| Some(name.as_str()?.to_owned()))
+                        .collect()
+                })
+                .unwrap_or_default(),
         }
     }
 }
@@ -210,7 +241,7 @@ impl Schema {
             | Schema::Integer(_)
             | Schema::Number(_)
             | Schema::String(_)
-            | Schema::StringEnum(_) => {}
+            | Schema::StringEnum(..) => {}
         }
     }
 }
@@ -244,7 +275,7 @@ fn variants_of(value: &Value, at: &str) -> Result<Vec<Schema>> {
 /// The schema of the single type `kind`, the rest of its keywords in `map`.
 fn typed(map: &Map<String, Value>, kind: &str, at: &str) -> Result<Schema> {
     if let Some(values) = map.get("enum") {
-        return string_enum(values, kind, &pointer(at, "enum"));
+        return string_enum(map, values, kind, &pointer(at, "enum"));
     }
     match kind {
         "null" => Ok(Schema::Null),
@@ -266,7 +297,7 @@ fn typed(map: &Map<String, Value>, kind: &str, at: &str) -> Result<Schema> {
 
 /// A string enum's values; `null` among them is left to the type list
 /// (`"type": ["string", "null"]`), which makes the schema nullable.
-fn string_enum(values: &Value, kind: &str, at: &str) -> Result<Schema> {
+fn string_enum(map: &Map<String, Value>, values: &Value, kind: &str, at: &str) -> Result<Schema> {
     if kind != "string" {
         return Err(Error::Unsupported {
             at: at.to_owned(),
@@ -290,7 +321,7 @@ fn string_enum(values: &Value, kind: &str, at: &str) -> Result<Schema> {
             }
         }
     }
-    Ok(Schema::StringEnum(strings))
+    Ok(Schema::StringEnum(strings, Box::new(Rules::of(map))))
 }
 
 /// A property's description: its own, or, for a `oneOf` or `anyOf` of
@@ -360,7 +391,7 @@ fn object_schema(map: &Map<String, Value>, at: &str) -> Result<Schema> {
         // A map's keys are strings on the wire; anything narrower is a
         // constraint the server checks.
         let names = Schema::parse(names, &pointer(at, "propertyNames"))?;
-        if !matches!(names, Schema::String(_) | Schema::StringEnum(_)) {
+        if !matches!(names, Schema::String(_) | Schema::StringEnum(..)) {
             return Err(unsupported(
                 at,
                 "propertyNames",

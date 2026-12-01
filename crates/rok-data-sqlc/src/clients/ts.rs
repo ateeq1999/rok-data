@@ -58,6 +58,8 @@ const RESERVED: &[&str] = &[
     "Call",
     "configure",
     "apiUrl",
+    "idempotencyKey",
+    "idempotencyKeyOf",
     "request",
     "api",
     "keys",
@@ -251,6 +253,11 @@ fn readme(operations: &[Named<'_>]) -> String {
          - `api.<tag>.<operation>(...)`: one typed call per operation, path \
          parameters first, then the body, then the query, then `RequestOptions` \
          with the operation's headers (`{{ ifMatch }}`).\n\
+         - An operation taking an `Idempotency-Key` sends a fresh key unless the call \
+         passes one (`{{ idempotencyKey }}`). A failed call's `ApiError` carries the key \
+         it sent, so a retry (`{{ idempotencyKey: error.idempotencyKey }}`) gets the \
+         first answer instead of running twice; `idempotencyKey()` makes a key up \
+         front.\n\
          - `queries.<tag>.<operation>(...)`: `queryOptions` for every `GET`; \
          `mutations.<tag>.<operation>()`: `mutationOptions` for the others; \
          `keys.<tag>`: the prefix of a tag's query keys, to invalidate them.\n\

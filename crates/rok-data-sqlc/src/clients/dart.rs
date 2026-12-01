@@ -145,6 +145,7 @@ export 'src/runtime.dart'
         Pager,
         RequestOptions,
         Session,
+        idempotencyKey,
         poll;
 ";
 
@@ -181,6 +182,11 @@ fn readme(operations: &[super::emit::Named<'_>]) -> String {
          - `ApiClient(baseUrl: ..., session: ...)`: one per App. `api.<tag>.<operation>(...)` \
          is one typed method per operation: path parameters first, then the body, then the \
          query and the headers (`ifMatch:`) by name, then `options` (`RequestOptions`).\n\
+         - An operation taking an `Idempotency-Key` sends a fresh key unless its options \
+         give one (`RequestOptions(idempotencyKey: ...)`). A failed call's `ApiException` \
+         carries the key it sent, so a retry \
+         (`RequestOptions(idempotencyKey: e.idempotencyKey)`) gets the first answer instead \
+         of running twice; `idempotencyKey()` makes a key up front.\n\
          - A list that pages (by page number or by cursor) also has \
          `api.<tag>.<operation>Pager(...)`, a `Pager` of its rows: `load()` reads the \
          first page, `more()` the next (nothing after the last), `stream` gives every row \

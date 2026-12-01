@@ -32,6 +32,9 @@ mac_address = ["dep:mac_address", "sqlx/mac_address"]
 encryption = ["dep:aes-gcm", "dep:base64"]
 # The pattern rules (`mobile`, `postal_code`, `regex`).
 regex = ["dep:regex"]
+# The inputs' rules in the OpenAPI document: `openapi::ValidationRules`, a
+# `utoipa::Modify`.
+openapi = ["dep:utoipa", "dep:inventory", "dep:serde_json"]
 
 [dependencies]
 sqlx = { workspace = true }
@@ -51,6 +54,8 @@ mac_address = { version = "1", optional = true }
 aes-gcm = { version = "0.10", optional = true, default-features = false, features = ["aes", "alloc", "getrandom"] }
 base64 = { version = "0.22", optional = true }
 regex = { version = "1", optional = true }
+utoipa = { version = "5", optional = true }
+inventory = { version = "0.3", optional = true }
 
 [dev-dependencies]
 criterion = { version = "0.7", default-features = false, features = [
